@@ -1,0 +1,234 @@
+--// SAFE LOCAL FLY + GUI (200x300, Neon Blue) \\--
+-- Adapted for Executor use
+-- GUI Name: Fly Script Steal a Brainrot
+-- Includes Drag function and Speed Input (TextBox)
+
+local Player = game.Players.LocalPlayer
+local DEFAULT_SPEED = 150 -- Default speed if none is specified
+
+-- Wait until the player and their PlayerGui are ready
+if not Player then return end
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+
+-- Robust handling of character respawn
+Character.ChildRemoved:Connect(function(child)
+    if child == HumanoidRootPart then
+        if flying then
+            stopFly()
+        end
+        Character = Player.Character or Player.CharacterAdded:Wait()
+        HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+    end
+end)
+
+--- GUI SETUP 🎨 ---
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ExecutorFlyGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 200, 0, 300)
+Frame.Position = UDim2.new(0, 20, 0.5, -150)
+Frame.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+Frame.Visible = true -- Visible immediately
+
+local UIGradient = Instance.new("UIGradient", Frame)
+UIGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 200, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 120, 255))
+}
+
+-- Title/Top panel for drag function
+local TitleBar = Instance.new("Frame", Frame)
+TitleBar.Size = UDim2.new(1, 0, 0, 25)
+TitleBar.Position = UDim2.new(0, 0, 0, 0)
+TitleBar.BackgroundColor3 = Color3.fromRGB(0, 100, 200)
+TitleBar.BorderSizePixel = 0
+
+-- Title text 
+local TitleText = Instance.new("TextLabel", TitleBar)
+TitleText.Size = UDim2.new(1, -25, 1, 0)
+TitleText.Text = "**Fly Script Steal a Brainrot**"
+TitleText.Font = Enum.Font.SourceSans
+TitleText.TextColor3 = Color3.new(1, 1, 1)
+TitleText.TextScaled = true
+TitleText.BackgroundColor3 = TitleBar.BackgroundColor3
+
+-- Close button (Close/Hide)
+local CloseButton = Instance.new("TextButton", TitleBar)
+CloseButton.Size = UDim2.new(0, 25, 1, 0)
+CloseButton.Position = UDim2.new(1, -25, 0, 0)
+CloseButton.Text = "❌"
+CloseButton.Font = Enum.Font.SourceSans
+CloseButton.TextColor3 = Color3.new(1, 1, 1)
+CloseButton.TextScaled = true
+CloseButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+CloseButton.BorderSizePixel = 0
+
+-- Fly button
+local FlyButton = Instance.new("TextButton", Frame)
+FlyButton.Size = UDim2.new(1, 0, 0, 50)
+FlyButton.Position = UDim2.new(0, 0, 0, 100) -- Moved down for speed field
+FlyButton.Text = "Fly"
+FlyButton.BackgroundColor3 = Color3.fromRGB(0, 255, 255)
+FlyButton.TextScaled = true
+
+-- Speed Label
+local SpeedLabel = Instance.new("TextLabel", Frame)
+SpeedLabel.Size = UDim2.new(1, 0, 0, 20)
+SpeedLabel.Position = UDim2.new(0, 0, 0, 35) -- Under TitleBar
+SpeedLabel.Text = "Flight Speed (Speed):"
+SpeedLabel.Font = Enum.Font.SourceSansBold
+SpeedLabel.TextColor3 = Color3.new(1, 1, 1)
+SpeedLabel.TextScaled = true
+SpeedLabel.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+
+-- Speed Input (Speed TextBox)
+local SpeedBox = Instance.new("TextBox", Frame)
+SpeedBox.Size = UDim2.new(1, 0, 0, 30)
+SpeedBox.Position = UDim2.new(0, 0, 0, 60)
+SpeedBox.Text = tostring(DEFAULT_SPEED) -- Prefill with default speed
+SpeedBox.Font = Enum.Font.SourceSans
+SpeedBox.TextColor3 = Color3.new(0, 0, 0)
+SpeedBox.BackgroundColor3 = Color3.new(1, 1, 1)
+SpeedBox.TextScaled = true
+SpeedBox.TextXAlignment = Enum.TextXAlignment.Left
+
+
+--- DRAG FUNCTION (Makes the GUI movable) ---
+local dragging
+local dragPosition
+local function onDrag(input)
+    if dragging then
+        local delta = input.Position - dragPosition
+        Frame.Position = UDim2.new(Frame.Position.Scale, Frame.Position.Offset + delta.X,
+                                    Frame.Position.Scale, Frame.Position.Offset + delta.Y)
+        dragPosition = input.Position
+    end
+end
+local function onDragStart(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragPosition = input.Position
+        TitleBar.Active = true
+        game:GetService("UserInputService").InputChanged:Connect(onDrag)
+    end
+end
+local function onDragEnd(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+        TitleBar.Active = false
+    end
+end
+TitleBar.InputBegan:Connect(onDragStart)
+TitleBar.InputEnded:Connect(onDragEnd)
+
+-- CLOSE BUTTON FUNCTION
+CloseButton.MouseButton1Click:Connect(function()
+    if flying then
+        stopFly()
+    end
+    Frame.Visible = false -- Hides the entire GUI
+end)
+
+--- FLY SYSTEM ✈️ ---
+local UIS = game:GetService("UserInputService")
+local flying = false
+-- 'speed' is now defined inside startFly() based on the TextBox value
+
+local bodyGyro
+local bodyVelocity
+local flyLoop
+
+local function startFly()
+    if flying then return end
+
+    -- Read and validate the speed value from the TextBox
+    local newSpeed = tonumber(SpeedBox.Text)
+    local speed = DEFAULT_SPEED
+    if newSpeed and newSpeed > 0 and newSpeed < 10000 then -- Validate that it is a positive number (max 10000)
+        speed = newSpeed
+    else
+        SpeedBox.Text = tostring(DEFAULT_SPEED) -- Reset if the input was invalid
+        speed = DEFAULT_SPEED
+    end
+
+    flying = true
+    FlyButton.Text = "Unfly"
+
+    if not HumanoidRootPart or not HumanoidRootPart.Parent then
+        Character = Player.Character or Player.CharacterAdded:Wait()
+        HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+    end
+
+    HumanoidRootPart.Anchored = true 
+
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.P = 30000
+    bodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+    bodyGyro.CFrame = HumanoidRootPart.CFrame
+    bodyGyro.Parent = HumanoidRootPart
+
+    bodyVelocity = Instance.new("BodyVelocity")
+    bodyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+    bodyVelocity.Velocity = Vector3.new(0,0,0)
+    bodyVelocity.Parent = HumanoidRootPart
+
+    flyLoop = task.spawn(function()
+        while flying and HumanoidRootPart and HumanoidRootPart.Parent do
+            task.wait()
+
+            local cam = workspace.CurrentCamera
+            local dir = Vector3.new()
+
+            if UIS:IsKeyDown(Enum.KeyCode.W) then
+                dir += cam.CFrame.LookVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then
+                dir -= cam.CFrame.LookVector
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then
+                dir += Vector3.new(0, 1, 0)
+            end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.X) then
+                dir -= Vector3.new(0, 1, 0)
+            end
+            
+            HumanoidRootPart.Anchored = false 
+
+            bodyGyro.CFrame = cam.CFrame
+            bodyVelocity.Velocity = dir * speed -- USES THE INPUT SPEED
+        end
+    end)
+end
+
+local function stopFly()
+    if not flying then return end
+    flying = false
+    FlyButton.Text = "Fly"
+
+    if flyLoop then
+        task.cancel(flyLoop)
+        flyLoop = nil
+    end
+
+    if bodyGyro then bodyGyro:Destroy() end
+    if bodyVelocity then bodyVelocity:Destroy() end
+
+    if HumanoidRootPart and HumanoidRootPart.Parent then
+        HumanoidRootPart.Anchored = false
+    end
+end
+
+FlyButton.MouseButton1Click:Connect(function()
+    if flying then
+        stopFly()
+    else
+        startFly()
+    end
+end)
